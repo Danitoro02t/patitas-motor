@@ -22,6 +22,11 @@ class RegistroClinico {
     return this.historiales.get(mascota) || null;
   }
 
+  // O(1): quita el historial completo de una mascota. Devuelve true si existía.
+  eliminarHistorial(mascota) {
+    return this.historiales.delete(mascota);
+  }
+
   // O(1): nombres de las mascotas registradas, en orden de registro.
   obtenerMascotas() {
     return [...this.historiales.keys()];
