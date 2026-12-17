@@ -2,17 +2,19 @@
 
 Motor del historial clínico de la veterinaria **Patitas**, construido como una lista enlazada.
 
-En esta primera etapa se trabaja la pieza mínima: el **nodo**. Cada nodo guarda una atención clínica y una referencia a la siguiente atención.
+Cada **nodo** guarda una atención clínica y una referencia a la siguiente. La **ListaEnlazada** mantiene referencias a la cabeza y a la cola para agregar atenciones al inicio o al final en tiempo constante.
 
 ## Estructura
 
 ```
 patitas-motor/
 ├── src/
-│   └── Nodo.js        # Clase Nodo (dato, siguiente)
+│   ├── Nodo.js            # Clase Nodo (dato, siguiente)
+│   └── ListaEnlazada.js   # Lista con cabeza, cola y tamanio; inserción O(1)
 ├── pruebas/
-│   └── nodos.js       # Historial de Lola enlazado a mano y recorrido con while
-├── bitacora.md        # Diagrama y análisis del enlace perdido
+│   ├── nodos.js           # Historial de Lola enlazado a mano y recorrido con while
+│   └── lista.js           # Seis casos de inserción verificados
+├── bitacora.md            # Diagramas, enlace perdido y complejidad
 └── README.md
 ```
 
@@ -24,9 +26,10 @@ patitas-motor/
 
 ```bash
 node pruebas/nodos.js
+node pruebas/lista.js
 ```
 
-Salida esperada:
+Salida esperada de `nodos.js`:
 
 ```
 Historial clínico de Lola (gata, 4 años)
@@ -38,9 +41,21 @@ Historial clínico de Lola (gata, 4 años)
 Costo total del historial: $275.000
 ```
 
+## ListaEnlazada
+
+| Método             | Complejidad |
+|--------------------|:-----------:|
+| `agregarAlFinal`   | O(1)        |
+| `agregarAlInicio`  | O(1)        |
+| `recorrer(cb)`     | O(n)        |
+| `aArreglo()`       | O(n)        |
+| `estaVacia()`      | O(1)        |
+| `obtenerTamanio()` | O(1)        |
+
 ## Conceptos
 
 - Clases en JavaScript (`class`, `constructor`, `this`).
 - Módulos con `module.exports` y `require`.
 - Referencias entre objetos: cada nodo apunta al siguiente.
 - Recorrido con `while (actual !== null)`, sin índices ni arreglos.
+- Funciones como parámetros (callbacks) en `recorrer`.
