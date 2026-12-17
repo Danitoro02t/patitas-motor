@@ -515,3 +515,189 @@ n = cantidad de atenciones del historial.
 node src/reporte.js        # Lola $275.000, Toby $265.000, Mía $280.000
 node pruebas/registro.js   # 18 verificaciones: carga, orden, totales, última vacunación
 ```
+
+---
+
+## Sesión 5: la sala de espera (cola FIFO)
+
+### Contexto
+
+En recepción, quien llega primero es atendido primero (**FIFO**: *first in, first out*). La recepcionista necesita:
+
+| Necesidad                          | Operación      |
+|------------------------------------|----------------|
+| Registrar una llegada              | `encolar(dato)`|
+| Llamar al siguiente                | `desencolar()` |
+| Ver quién sigue sin sacarlo        | `verFrente()`  |
+| Saber cuántos esperan              | `tamanio()`    |
+| Saber si no hay nadie              | `estaVacia()`  |
+
+La cola reutiliza la clase `Nodo` de la sesión 1. Tiene dos referencias:
+
+- `frente`: el nodo que sale en el próximo `desencolar`.
+- `final`: el último que llegó; ahí se engancha el próximo `encolar`.
+
+Se entra por el final y se sale por el frente. Las dos operaciones tocan solo un extremo, que tenemos a mano, así que ninguna necesita recorrer.
+
+### Dibujos previos: encolar Lola, Toby y Mía, y desencolar una vez
+
+```
+Estado inicial (vacía)
+  frente = null    final = null    tamanio = 0
+```
+
+```
+encolar(Lola)        — cola vacía: frente y final apuntan al mismo nodo
+  frente*
+    │
+    ▼
+  [Lola | null]
+    ▲
+    │
+  final*                                                   tamanio* = 1
+```
+
+```
+encolar(Toby)        — final.siguiente = Toby; final = Toby
+  frente
+    │
+    ▼
+  [Lola | •*] ──► [Toby | null]
+                    ▲
+                    │
+                  final*                                   tamanio* = 2
+```
+
+```
+encolar(Mía)         — final.siguiente = Mía; final = Mía
+  frente
+    │
+    ▼
+  [Lola | •] ──► [Toby | •*] ──► [Mía | null]
+                                   ▲
+                                   │
+                                 final*                    tamanio* = 3
+```
+
+```
+desencolar()  → devuelve Lola   — frente = frente.siguiente
+                 [Lola | null]  (atendida, sale de la fila)
+
+               frente*
+                 │
+                 ▼
+               [Toby | •] ──► [Mía | null]
+                                ▲
+                                │
+                              final                        tamanio* = 2
+```
+
+`final` no cambia al desencolar, salvo en un caso: si sale el **último** turno, `frente` pasa a `null` y `final` también debe ponerse en `null`. Si no, `final` seguiría apuntando a un nodo que ya salió y el próximo `encolar` lo engancharía ahí, fuera de la fila.
+
+```
+Con un solo turno en la fila:
+  frente ──► [Mía | null] ◄── final
+desencolar() → Mía
+  frente* = null    final* = null    tamanio* = 0
+```
+
+Y si la cola ya está vacía, `desencolar()` devuelve `null` sin tocar nada.
+
+### Implementación (`src/Cola.js`)
+
+```js
+encolar(dato) {
+  const nuevo = new Nodo(dato);
+  if (this.estaVacia()) {
+    this.frente = nuevo;
+    this.final = nuevo;
+  } else {
+    this.final.siguiente = nuevo;
+    this.final = nuevo;
+  }
+  this.cantidad++;
+}
+
+desencolar() {
+  if (this.estaVacia()) return null;
+  const atendido = this.frente;
+  this.frente = atendido.siguiente;
+  if (this.frente === null) this.final = null;
+  atendido.siguiente = null;
+  this.cantidad--;
+  return atendido.dato;
+}
+```
+
+Ninguna de las dos tiene ciclos. El contador interno se llama `cantidad` porque el enunciado pide un **método** `tamanio()`, y en JavaScript una propiedad y un método con el mismo nombre se pisan.
+
+### Pruebas (`pruebas/cola.js`)
+
+Cada turno es `{ mascota, tutor, horaLlegada, motivo }`. Se prueban cinco turnos (Lola 08:05, Toby 08:12, Mía 08:20, Rocky 08:31, Nala 08:47):
+
+- Cola vacía: `desencolar()` y `verFrente()` devuelven `null` sin errores, y `frente` y `final` son `null`.
+- Primer turno: `frente === final`.
+- `verFrente()` no saca a nadie (dos llamadas seguidas devuelven lo mismo y el tamaño no cambia).
+- Los cinco salen en el mismo orden en que llegaron: Lola → Toby → Mía → Rocky → Nala.
+- Al vaciarse, `frente` y `final` vuelven a `null`; un `desencolar()` extra devuelve `null`, y la cola sigue funcionando si llegan más turnos.
+- Llegadas y atenciones intercaladas también respetan FIFO.
+- Después de cada operación se verifica que `tamanio()` coincide con los nodos alcanzables desde `frente` y que `final` es el último nodo, con `siguiente === null`.
+
+Resultado: 81 verificaciones aprobadas, 0 fallidas.
+
+### Comparación: `Cola` vs. arreglo con `push` / `shift`
+
+Script: `pruebas/rendimiento-cola.js`. Encola N turnos y luego los desencola todos, midiendo cada fase con `console.time`. Los turnos se crean antes de medir para que solo se cuente el trabajo de la estructura.
+
+```bash
+node pruebas/rendimiento-cola.js            # 100.000 turnos
+node pruebas/rendimiento-cola.js 50000      # otra cantidad
+```
+
+#### Medición con 100.000 turnos
+
+Node.js v24.19.0, Windows 11. Tres ejecuciones:
+
+| Ejecución | Cola: encolar | Cola: desencolar | Arreglo: push | Arreglo: shift |
+|:---------:|--------------:|-----------------:|--------------:|---------------:|
+| 1         | 10,5 ms       | 3,0 ms           | 4,2 ms        | **24.781 ms** (24,8 s) |
+| 2         | 10,0 ms       | 2,3 ms           | 2,9 ms        | **24.556 ms** (24,6 s) |
+| 3         | 9,1 ms        | 2,1 ms           | 3,1 ms        | **24.530 ms** (24,5 s) |
+
+Atender a los 100.000 turnos con `shift()` tardó unos **24,5 segundos**. Con la `Cola` de nodos tardó unos **2–3 milisegundos**: alrededor de **10.000 veces más rápido**.
+
+Encolar es parecido en ambas (milisegundos). La `Cola` es un poco más lenta que `push` porque crea un objeto `Nodo` por turno, mientras que `push` solo escribe en un espacio del arreglo.
+
+#### ¿Cómo crece el tiempo de `shift`?
+
+| Turnos  | Cola: desencolar | Arreglo: shift |
+|--------:|-----------------:|---------------:|
+| 10.000  | 1,0 ms           | 6 ms           |
+| 25.000  | 1,8 ms           | 1.445 ms       |
+| 50.000  | 2,2 ms           | 5.752 ms       |
+| 100.000 | 2,3 ms           | 24.556 ms      |
+
+De 25.000 a 50.000 a 100.000 turnos (cada vez el doble), el tiempo de `shift` se multiplica aproximadamente por **4** (1,4 s → 5,8 s → 24,6 s). Ese es el comportamiento de un costo total **cuadrático**, O(n²). La `Cola` apenas cambia: crece de forma **lineal**, O(n) en total.
+
+Con 10.000 turnos `shift` todavía es rápido. V8, el motor de Node, tiene una optimización para arreglos pequeños: en vez de mover los elementos, "recorta" el inicio del arreglo en memoria. En arreglos grandes no puede aplicarla y vuelve a copiar todos los elementos en cada `shift`. Es decir, el O(n) por operación está ahí siempre; la optimización solo lo esconde mientras el arreglo es chico.
+
+### Complejidad de cada operación
+
+| Operación       | `Cola` (nodos) | Arreglo (`push`/`shift`) | Justificación |
+|-----------------|:--------------:|:------------------------:|---------------|
+| `encolar`       | **O(1)**       | **O(1)** amortizado      | Cola: se engancha después de `final`, sin importar cuántos hay. Arreglo: `push` escribe en la siguiente posición libre; cuando se llena reserva un bloque más grande y copia todo (O(n)), pero eso pasa cada vez menos seguido, así que en promedio es O(1). |
+| `desencolar`    | **O(1)**       | **O(n)**                 | Cola: `frente = frente.siguiente`, nadie más se mueve. Arreglo: `shift` saca el elemento 0 y debe correr **todos** los demás una posición (`arr[0] = arr[1]`, `arr[1] = arr[2]`, …) para que el nuevo primero quede en el índice 0. |
+| `verFrente`     | O(1)           | O(1)                     | `frente.dato` / `arr[0]`. |
+| `tamanio`       | O(1)           | O(1)                     | Contador / `arr.length`. |
+| `estaVacia`     | O(1)           | O(1)                     | Compara con 0. |
+| Atender a n turnos | O(n)        | O(n²)                    | Cola: n × O(1). Arreglo: (n−1) + (n−2) + … + 1 ≈ n²/2 movimientos. |
+| Memoria por turno | dato + referencia `siguiente` | solo el dato | La cola paga un objeto extra por turno. |
+
+### Explicación de la diferencia
+
+La diferencia está en **cómo se sabe quién es el primero**:
+
+- En el **arreglo**, el primero es *siempre* quien está en la posición 0. Cuando sale, alguien tiene que ocupar esa posición, así que todos avanzan un lugar. Es como una fila en la que, cada vez que atienden a alguien, las 99.999 personas restantes dan un paso adelante.
+- En la **cola de nodos** no hay posiciones. El primero es *a quien apunta `frente`*. Cuando sale, solo se mueve la flecha `frente` al siguiente; nadie más se entera. Es como si la recepcionista simplemente pasara el dedo al siguiente nombre de la lista.
+
+Con pocos pacientes no se nota. Pero el costo de cada `shift` crece con el tamaño de la fila, mientras que el de `desencolar` es siempre el mismo. Por eso, para una estructura FIFO que puede crecer, la cola con referencias a `frente` y `final` es la opción correcta. Era exactamente lo que señalaba el líder técnico: *"cada shift() mueve todos los elementos. Tú ya tienes nodos"*.
