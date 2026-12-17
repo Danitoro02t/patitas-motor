@@ -441,3 +441,77 @@ Después de cada prueba se recorre la lista desde `cabeza` siguiendo los enlaces
 ```bash
 node pruebas/operaciones.js
 ```
+
+---
+
+## Sesión 4: Patitas v0.1 — historiales completos
+
+### Contexto
+
+La clínica quiere ver hoy los historiales de sus pacientes en el motor. Ya no es una sola lista: es **una lista por mascota**, y hace falta algo que las organice.
+
+### Diseño: `RegistroClinico`
+
+```
+RegistroClinico
+└── historiales: Map
+      "Lola" ──► ListaEnlazada:  cabeza → [02/02 Vacunación] → [15/03 Control] → [20/05 Limpieza] ← cola
+      "Toby" ──► ListaEnlazada:  cabeza → [10/01 Cojera] → [12/01 Radiografía] → [05/04 Vacunación] ← cola
+      "Mía"  ──► ListaEnlazada:  cabeza → [18/02 Esterilización] → [25/02 Control posq.] ← cola
+```
+
+- **Composición**: `RegistroClinico` *tiene* listas enlazadas, no *es* una lista. Cada clase mantiene su responsabilidad: la lista sabe enlazar nodos y el registro sabe a qué mascota pertenece cada historial.
+- **`Map` como índice**: la clave es el nombre de la mascota y el valor es su `ListaEnlazada`. Encontrar el historial de una mascota es O(1) en promedio, sin recorrer las demás. Se eligió `Map` sobre un objeto plano porque conserva el orden de inserción, tiene `has`/`get`/`set` explícitos y no mezcla claves con propiedades heredadas.
+
+| Método                         | Complejidad | Cómo |
+|--------------------------------|:-----------:|------|
+| `registrarAtencion(m, a)`      | O(1)        | `Map.get` + `agregarAlFinal` (usa la cola). |
+| `obtenerHistorial(m)`          | O(1)        | `Map.get`. |
+| `costoTotal(m)`                | O(n)        | `recorrer` sumando costos. |
+| `ultimaVacunacion(m)`          | O(n)        | copia invertida + `buscar` (ver abajo). |
+
+(n = atenciones de esa mascota.)
+
+### Última vacunación con `buscar`
+
+`buscar` devuelve la **primera** coincidencia recorriendo desde la cabeza. Como cada historial está en orden cronológico, eso daría la vacunación **más antigua**, no la última. Hoy cada mascota tiene a lo sumo una vacunación, así que daría lo mismo, pero en cuanto Lola reciba un refuerzo el reporte quedaría mal.
+
+Solución, sin índices:
+
+1. Se recorre el historial y cada atención se agrega **al inicio** de una lista auxiliar (`agregarAlInicio`, O(1) cada una). La lista auxiliar queda en orden cronológico inverso.
+2. Se llama a `buscar` sobre esa lista: la primera vacunación que encuentra es la más reciente.
+
+```
+historial:  [02/02 Vacuna] → [15/03 Control] → [02/08 Refuerzo]
+invertido:  [02/08 Refuerzo] → [15/03 Control] → [02/02 Vacuna]
+buscar(esVacuna) sobre invertido → 02/08 ✔
+```
+
+Costo: O(n) en tiempo y O(n) en espacio para la copia. El historial original no se modifica (está verificado en `pruebas/registro.js`). Con una lista doblemente enlazada se podría buscar desde la cola hacia atrás sin copia.
+
+Resultado en el reporte: Lola 02/02, Toby 05/04, Mía "sin registro".
+
+### Tabla comparativa: ListaEnlazada vs. arreglo
+
+n = cantidad de atenciones del historial.
+
+| Operación                         | ListaEnlazada (con cabeza y cola) | Arreglo de JavaScript | Explicación |
+|-----------------------------------|:---------------------------------:|:---------------------:|-------------|
+| Agregar al final                  | **O(1)**                          | **O(1)** amortizado   | Lista: se engancha después de `cola`. Arreglo: `push` escribe en la siguiente posición libre; a veces debe crecer y copiar todo (O(n)), pero repartido entre muchas inserciones sale O(1). |
+| Agregar al inicio                 | **O(1)**                          | O(n)                  | Lista: el nuevo nodo apunta a la cabeza anterior. Arreglo: `unshift` debe correr todos los elementos una posición a la derecha. |
+| Acceder a la atención número k    | O(k) → O(n)                       | **O(1)**              | Lista: no hay posiciones, hay que dar k saltos desde la cabeza. Arreglo: `arr[k]` calcula la dirección directamente. |
+| Buscar (por condición)            | O(n)                              | O(n)                  | En ambos hay que revisar elemento por elemento hasta encontrarlo (`buscar` / `find`), si no están ordenados ni indexados. |
+| Eliminar la primera               | **O(1)**                          | O(n)                  | Lista: `cabeza = cabeza.siguiente`. Arreglo: `shift` debe correr todos los demás elementos una posición a la izquierda. |
+
+**Conclusión para Patitas:**
+
+- Un historial clínico crece sobre todo **al final** (atenciones nuevas) y a veces **al inicio** (digitalización de atenciones antiguas), y se consulta **completo y en orden** (reportes). La lista enlazada hace todo eso en O(1) por inserción y O(n) por recorrido.
+- El arreglo gana cuando se necesita **acceso por posición** ("la tercera atención de Toby"), algo que el reporte no necesita.
+- La lista paga un costo en memoria: cada dato lleva además una referencia `siguiente`.
+
+### Verificación
+
+```bash
+node src/reporte.js        # Lola $275.000, Toby $265.000, Mía $280.000
+node pruebas/registro.js   # 18 verificaciones: carga, orden, totales, última vacunación
+```
