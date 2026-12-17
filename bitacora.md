@@ -1001,3 +1001,131 @@ n = atenciones en el historial de la mascota afectada.
 | `rehacer` de un eliminar  | O(n) | `eliminar` por referencia. |
 
 Las operaciones sobre las **pilas** son siempre O(1). Lo que cuesta O(n) es tocar la **lista enlazada**, no las pilas.
+
+---
+
+## Sesión 8: Patitas v0.2 — la mañana completa
+
+### Contexto
+
+Antes de aprobar el paso a producción, la directora quiere ver todo funcionando junto: llegan mascotas, se atienden con la política de urgencias, cada atención queda en su historial y la recepcionista corrige un error con deshacer.
+
+### Cómo se conectan las piezas
+
+```
+ llegadasDelSabado
+        │  (ordenadas por hora)
+        ▼
+ Cola "pendientes" ──► Recepcion ──────────────► consultorio (1, 20 min)
+  (eventos futuros)    ├─ Cola urgencias  ┐             │
+                       └─ Cola generales  ┘ llamarSiguiente()
+                                                         │ termina la atención
+                                                         ▼
+                                    Editor ── agregar(mascota, atención)
+                                    ├─ Pila deshacer          │
+                                    └─ Pila rehacer           ▼
+                                                     RegistroClinico (Map)
+                                                     └─ "Toby" → ListaEnlazada → Nodo → Nodo …
+```
+
+1. Las llegadas del día se ordenan y se encolan en una `Cola` de **pendientes**.
+2. La simulación por eventos (sesión 6) mueve cada llegada a la `Recepcion` en su minuto. Las urgencias van a una cola y las generales a otra.
+3. Cuando el consultorio se libera, `llamarSiguiente()` elige: urgencias primero y FIFO dentro de cada tipo.
+4. **Cuando una atención termina**, se registra en el historial de la mascota **a través del `Editor`**, nunca directamente en el registro. Así queda en la pila de deshacer y se puede corregir.
+5. El `RegistroClinico` arranca con los historiales que ya existían (sesión 4). Por eso a Toby se le agrega la atención del sábado al final de sus tres atenciones previas.
+
+### Cambios en `src/simulacion.js`
+
+- `simular()` acepta tres funciones opcionales que la simulación llama en momentos clave:
+  - `alEvento(minuto, texto)`: cada llegada, inicio y fin de atención, para la bitácora de eventos.
+  - `alTerminar(atencion)`: cuando termina una atención. Aquí se registra en el historial.
+  - `alFinal(recepcion, minuto)`: al cerrar la mañana.
+
+  Con esto la simulación no sabe nada del editor ni del registro, y las pruebas de la sesión 6 siguen funcionando sin cambios.
+- `simularMananaCompleta()` arma el registro, el editor y la recepción y los conecta con esas tres funciones.
+- **Corrección del reloj.** En la versión de la sesión 6, cuando había gente esperando, el reloj saltaba directamente al momento en que se liberaba el consultorio. Las llegadas intermedias (Max 8:05, Luna 8:10) se registraban recién a las 8:20. El **resultado** era correcto, porque se registraban antes de llamar al siguiente. Pero al imprimir la bitácora de eventos aparecían desordenadas: "8:20 termina Toby" salía antes que "8:05 llega Max". Ahora el reloj avanza al **evento más cercano**, sea la próxima llegada o el fin de la atención en curso, y cada llegada se registra en su minuto. Una prueba verifica que la bitácora de eventos sale en orden cronológico.
+
+### El error de la recepcionista
+
+**Escenario:** a las 9:00 termina la atención de **Kira** (herida en pata), pero la recepcionista la registra por equivocación en el historial de **Luna**, que acababa de salir antes.
+
+**Detección:** después de cada registro, se mira el **tope de la pila de deshacer** (`verTope()`, sin sacarlo) y se compara su mascota con la que acaba de salir del consultorio. Si no coinciden, hubo un error.
+
+**Corrección:**
+
+```
+9:00  Termina la atención de Kira
+      └─ Se registra en el historial de Luna                     ← error
+      ⚠ Error detectado: la atención de Kira quedó en el historial de Luna
+      ↶ Deshacer: se quita "Herida en pata" del historial de Luna
+      ✓ Se registra correctamente en el historial de Kira
+```
+
+Estado de las pilas durante la corrección:
+
+| Momento                        | Historial de Luna (sábado) | Historial de Kira | Pila deshacer (tope → base) | Pila rehacer |
+|--------------------------------|----------------------------|-------------------|-----------------------------|--------------|
+| Antes (8:40, terminó Luna)     | [Intoxicación]             | —                 | [agregar Luna, agregar Toby] | [] |
+| Registro equivocado            | [Intoxicación, **Herida en pata**] | —         | [**agregar Luna (Herida)**, agregar Luna, agregar Toby] | [] |
+| `deshacer()`                   | [Intoxicación]             | —                 | [agregar Luna, agregar Toby] | [agregar Luna (Herida)] |
+| `agregar('Kira', …)`           | [Intoxicación]             | [Herida en pata]  | [agregar Kira, agregar Luna, agregar Toby] | [] ← la acción nueva vació rehacer |
+
+Al final de la mañana, la pila de deshacer tiene **7 acciones**, una por cada atención bien registrada, y la de rehacer está vacía. El registro equivocado no dejó rastro en ningún historial.
+
+### Validación: llamar al siguiente con la sala vacía
+
+`Recepcion.llamarSiguiente(avisar)` comprueba primero si hay alguien esperando. Si la sala está vacía, devuelve `null` y, si recibió una función `avisar`, le pasa el mensaje *"No hay mascotas en la sala de espera: no hay a quién llamar."*. No lanza ningún error. En la simulación, al cerrar la mañana (10:20) la recepcionista presiona "llamar al siguiente" una vez más:
+
+```
+10:20  Se presiona "llamar al siguiente" → No hay mascotas en la sala de espera: no hay a quién llamar.
+       (devolvió null; la simulación continúa sin errores)
+```
+
+Sin el argumento `avisar`, el método se comporta igual que antes: devuelve `null` en silencio. Las pruebas de la sesión 6 siguen pasando.
+
+### Resultado de la mañana
+
+El reporte de atención coincide con el cálculo manual de la sesión 6: Toby → Luna → Kira → Rocky → Max → Simón → Nala, con una espera promedio de **8,33 min** en urgencias y **58,75 min** en generales. Las siete atenciones quedan en su historial:
+
+| Mascota | Atenciones en el historial | Atención del sábado |
+|---------|:--------------------------:|---------------------|
+| Toby    | 4 (3 previas + 1)          | 8:00 Control de vacunas |
+| Luna    | 1                          | 8:20 Intoxicación |
+| Kira    | 1                          | 8:40 Herida en pata (corregida) |
+| Rocky   | 1                          | 9:00 Dificultad para respirar |
+| Max     | 1                          | 9:20 Revisión de piel |
+| Simón   | 1                          | 9:40 Corte de uñas |
+| Nala    | 1                          | 10:00 Desparasitación |
+
+### Pruebas (`pruebas/integracion.js`, 31 verificaciones)
+
+- La mañana completa termina sin lanzar errores.
+- El orden de atención y los promedios coinciden con la sesión 6.
+- Cada una de las siete mascotas tiene **exactamente una** atención del sábado, con el motivo y la espera correctos, y en total hay 7 en todo el registro.
+- Se detectó y corrigió un error. Luna no conserva la atención equivocada. Quedan 7 acciones en la pila de deshacer, todas "agregar", y la de rehacer está vacía.
+- Los historiales previos no se alteran (Toby conserva sus 3 atenciones anteriores; Lola y Mía no cambian).
+- Llamar al siguiente con la sala vacía devuelve `null`, muestra el mensaje y no lanza errores; después de una llegada vuelve a funcionar.
+- La bitácora de eventos sale en orden cronológico.
+- La mañana sin el error y una mañana sin llegadas también funcionan.
+
+### Tabla de estructuras del motor
+
+n = elementos en la estructura (atenciones de una mascota, turnos en espera o acciones en la pila); m = mascotas en el registro.
+
+| Estructura        | Principio | Base | Uso en Patitas | Operaciones principales y complejidad |
+|-------------------|-----------|------|----------------|----------------------------------------|
+| `Nodo`            | — (pieza mínima) | `dato` + `siguiente` | Unidad con la que se construyen la lista, la cola y la pila | crear y enlazar: O(1) |
+| `ListaEnlazada`   | **Secuencial** (orden de inserción; cabeza → cola) | Nodos, `cabeza`, `cola`, `tamanio` | Historial clínico de cada mascota en orden cronológico | `agregarAlFinal` O(1) · `agregarAlInicio` O(1) · `buscar` O(n) · `insertarDespuesDe` O(n) · `eliminar` O(n) (O(1) si es la cabeza) · `recorrer` / `aArreglo` O(n) · `estaVacia` / `obtenerTamanio` O(1) |
+| `RegistroClinico` | Índice por clave (`Map`) de listas secuenciales | `Map<mascota, ListaEnlazada>` | Todos los historiales de la clínica; reporte de costos y vacunaciones | `registrarAtencion` O(1) · `obtenerHistorial` O(1) · `eliminarHistorial` O(1) · `costoTotal` O(n) · `ultimaVacunacion` O(n) · `obtenerMascotas` O(m) |
+| `Cola`            | **FIFO** | Nodos, `frente`, `final` | Sala de espera; llegadas pendientes de la simulación | `encolar` O(1) · `desencolar` O(1) · `verFrente` O(1) · `estaVacia` / `tamanio` O(1) |
+| `Recepcion`       | **FIFO con prioridad** (dos colas) | `Cola` urgencias + `Cola` generales | Decide a quién se atiende: urgencias primero, orden de llegada dentro de cada tipo | `registrarLlegada` O(1) · `llamarSiguiente` O(1) · `verSiguiente` / `hayEsperando` / `cantidadEsperando` O(1) |
+| `Pila`            | **LIFO** | Nodos, `tope` | Acciones para deshacer y rehacer | `apilar` O(1) · `desapilar` O(1) · `verTope` O(1) · `estaVacia` / `tamanio` / `vaciar` O(1) |
+| `Editor`          | **LIFO** (dos pilas) sobre listas secuenciales | `RegistroClinico` + `Pila` deshacer + `Pila` rehacer | Toda modificación de historiales; corrección de errores de la recepcionista | `agregar` O(1) · `eliminar` O(n) · `deshacer` / `rehacer`: O(1) en las pilas, más el costo de tocar la lista (hasta O(n)) |
+| `simular`         | Simulación por eventos | `Cola` de pendientes + `Recepcion` | Mañana del sábado: orden real, horas y esperas | O(k log k) para k llegadas (por ordenarlas); el resto es O(k) |
+
+**Por qué cada principio:**
+
+- **Secuencial** para el historial, porque importa el orden cronológico completo y se recorre de principio a fin para los reportes.
+- **FIFO** para la sala de espera, porque quien llega primero se atiende primero. Con dos colas se agrega la prioridad sin perder el orden dentro de cada tipo.
+- **LIFO** para deshacer, porque lo que se revierte primero es lo último que se hizo.
+- Las tres se construyeron sobre el mismo `Nodo`. Cambia **por dónde se entra y por dónde se sale**: la lista entra y sale por cualquier punto, la cola entra por un extremo y sale por el otro, y la pila entra y sale por el mismo extremo.

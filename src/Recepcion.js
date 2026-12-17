@@ -23,11 +23,19 @@ class Recepcion {
 
   // O(1): devuelve el siguiente turno a atender, o null si no hay nadie.
   // Solo se mira la cola de generales cuando no queda ninguna urgencia.
-  llamarSiguiente() {
+  // Validación de seguridad: con la sala vacía no falla; devuelve null y,
+  // si se pasa una función avisar, le envía un mensaje para mostrar.
+  llamarSiguiente(avisar = null) {
+    if (!this.hayEsperando()) {
+      if (typeof avisar === 'function') {
+        avisar(Recepcion.MENSAJE_SALA_VACIA);
+      }
+      return null;
+    }
     if (!this.urgencias.estaVacia()) {
       return this.urgencias.desencolar();
     }
-    return this.generales.desencolar(); // null si también está vacía
+    return this.generales.desencolar();
   }
 
   // O(1): quién sería llamado ahora, sin sacarlo de su cola.
@@ -45,5 +53,7 @@ class Recepcion {
     return this.urgencias.tamanio() + this.generales.tamanio();
   }
 }
+
+Recepcion.MENSAJE_SALA_VACIA = 'No hay mascotas en la sala de espera: no hay a quién llamar.';
 
 module.exports = Recepcion;
