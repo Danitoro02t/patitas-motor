@@ -13,7 +13,8 @@ patitas-motor/
 │   └── ListaEnlazada.js   # Lista con cabeza, cola y tamanio; inserción O(1)
 ├── pruebas/
 │   ├── nodos.js           # Historial de Lola enlazado a mano y recorrido con while
-│   └── lista.js           # Seis casos de inserción verificados
+│   ├── lista.js           # Seis casos de inserción verificados
+│   └── operaciones.js     # Búsqueda, inserción intermedia, eliminación y casos borde
 ├── bitacora.md            # Diagramas, enlace perdido y complejidad
 └── README.md
 ```
@@ -27,6 +28,7 @@ patitas-motor/
 ```bash
 node pruebas/nodos.js
 node pruebas/lista.js
+node pruebas/operaciones.js
 ```
 
 Salida esperada de `nodos.js`:
@@ -47,6 +49,9 @@ Costo total del historial: $275.000
 |--------------------|:-----------:|
 | `agregarAlFinal`   | O(1)        |
 | `agregarAlInicio`  | O(1)        |
+| `buscar(cond)`             | O(n)        |
+| `insertarDespuesDe(cond, dato)` | O(n) |
+| `eliminar(cond)`           | O(n) (O(1) si es la cabeza) |
 | `recorrer(cb)`     | O(n)        |
 | `aArreglo()`       | O(n)        |
 | `estaVacia()`      | O(1)        |
@@ -59,3 +64,5 @@ Costo total del historial: $275.000
 - Referencias entre objetos: cada nodo apunta al siguiente.
 - Recorrido con `while (actual !== null)`, sin índices ni arreglos.
 - Funciones como parámetros (callbacks) en `recorrer`.
+- Funciones de condición en `buscar`, `insertarDespuesDe` y `eliminar`.
+- Recorrido con nodo anterior y nodo actual; casos borde de cabeza, cola y lista vacía.

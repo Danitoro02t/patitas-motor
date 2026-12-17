@@ -254,3 +254,190 @@ También se prueba la lista recién creada y `recorrer` con un callback que suma
 ```bash
 node pruebas/lista.js
 ```
+
+---
+
+## Sesión 3: búsqueda, inserción intermedia y eliminación
+
+### Contexto
+
+En la digitalización aparecieron errores:
+
+- Una atención se registró **dos veces** → hay que **eliminar** un nodo.
+- Otra se **olvidó** y debe ir entre dos fechas → hay que **insertar después de** un nodo.
+- El veterinario necesita encontrar rápido **la última vacunación** → hay que **buscar**.
+
+Regla de la directora: ninguna corrección puede dejar el historial "cortado". En términos de la lista: ninguna operación puede dejar nodos inalcanzables desde `cabeza`, ni `cola` o `tamanio` desactualizados.
+
+### Funciones de condición
+
+Las tres operaciones reciben una **función de condición** en vez de un valor fijo:
+
+```js
+lista.buscar((a) => a.motivo === 'Vacunación');
+lista.eliminar((a) => a.fecha === '02/02');
+lista.insertarDespuesDe((a) => a.fecha === '15/03', nuevaAtencion);
+```
+
+Así la lista no necesita saber cómo es una atención: quien llama decide qué significa "el nodo que busco" (por fecha, veterinario, motivo, costo…).
+
+### Dibujos previos: los tres casos de eliminación
+
+Para eliminar se recorre con **dos referencias**: `anterior` y `actual`. Hace falta `anterior` porque en una lista simplemente enlazada un nodo no sabe quién lo apunta, y el que hay que modificar es justamente el anterior.
+
+#### Caso A: eliminar la cabeza
+
+```
+Antes:
+            anterior = null
+            actual
+              │
+              ▼
+cabeza ──► [A | •] ──► [B | •] ──► [C | null] ◄── cola
+
+Operación: cabeza = actual.siguiente
+
+Después:
+           [A | null]   (desenganchado, ya no es parte de la lista)
+
+cabeza* ──────────────► [B | •] ──► [C | null] ◄── cola      tamanio - 1
+```
+
+Cambia: `cabeza`. Se detecta porque `anterior === null` (el nodo buscado fue el primero). Si además era la cola (lista de un solo nodo), `cola` pasa a `null` y la lista queda vacía.
+
+#### Caso B: eliminar un nodo intermedio
+
+```
+Antes:
+            anterior     actual
+              │            │
+              ▼            ▼
+cabeza ──► [A | •] ──► [B | •] ──► [C | null] ◄── cola
+
+Operación: anterior.siguiente = actual.siguiente
+
+Después:
+                       [B | null]   (desenganchado)
+
+cabeza ──► [A | •*] ─────────────► [C | null] ◄── cola      tamanio - 1
+```
+
+Cambia: solo `A.siguiente`, que "salta" sobre B. Ni `cabeza` ni `cola` cambian.
+
+#### Caso C: eliminar la cola
+
+```
+Antes:
+                         anterior     actual
+                           │            │
+                           ▼            ▼
+cabeza ──► [A | •] ──► [B | •] ──► [C | null] ◄── cola
+
+Operación: anterior.siguiente = actual.siguiente   (es decir, null)
+           cola = anterior
+
+Después:
+                                    [C | null]   (desenganchado)
+
+cabeza ──► [A | •] ──► [B | null*] ◄── cola*                 tamanio - 1
+```
+
+Cambian: `B.siguiente` (pasa a `null`) y `cola`. Es indispensable que la nueva cola quede con `siguiente === null`: si siguiera apuntando a C, la lista tendría un nodo "fantasma" al final y `agregarAlFinal` engancharía después de B dejando a C en medio.
+
+#### Casos que no modifican la lista
+
+- **Lista vacía:** `actual` empieza en `null`, el ciclo no entra y se devuelve `null`.
+- **No existe:** el ciclo llega al final (`actual === null`) sin encontrar coincidencia y se devuelve `null`. No se tocó ninguna referencia.
+
+### Inserción después de un nodo
+
+```
+Antes:
+                         actual
+                           │
+                           ▼
+cabeza ──► [A | •] ──► [B | •] ──► [C | null] ◄── cola
+
+Paso 1: nuevo.siguiente = actual.siguiente
+                       [B | •] ──► [C | null]
+                                    ▲
+                       [N | •] ─────┘
+
+Paso 2: actual.siguiente = nuevo
+cabeza ──► [A | •] ──► [B | •*] ──► [N | •*] ──► [C | null] ◄── cola     tamanio + 1
+```
+
+El orden es obligatorio: si se hiciera primero `actual.siguiente = nuevo`, se perdería la única referencia a C (el enlace perdido de la sesión 1).
+
+**Insertar después de la cola:** `actual.siguiente` es `null`, así que `nuevo.siguiente = null` y `B.siguiente = nuevo`. Como `actual === cola`, hay que hacer `cola = nuevo`; si no, `cola` apuntaría al penúltimo nodo y el siguiente `agregarAlFinal` borraría el enlace hacia N.
+
+```
+cabeza ──► [A | •] ──► [B | •] ──► [C | •*] ──► [N | null] ◄── cola*
+```
+
+### Análisis de complejidad
+
+| Método                          | Mejor caso | Peor caso | Espacio extra | Comentario |
+|---------------------------------|:----------:|:---------:|:-------------:|------------|
+| `buscar(condicion)`             | O(1)       | O(n)      | O(1)          | Mejor caso: el primer nodo cumple. Peor: no existe o es el último. |
+| `insertarDespuesDe(cond, dato)` | O(1)       | O(n)      | O(1)          | Buscar el nodo es O(n); el enlace en sí es O(1). |
+| `eliminar(condicion)`           | O(1)       | O(n)      | O(1)          | Eliminar la cabeza es O(1); cualquier otro nodo requiere llegar a su anterior. |
+| `agregarAlFinal`                | O(1)       | O(1)      | O(1)          | Usa `cola`. |
+| `agregarAlInicio`               | O(1)       | O(1)      | O(1)          | Usa `cabeza`. |
+| `recorrer`, `aArreglo`          | O(n)       | O(n)      | O(1) / O(n)   | Siempre visitan todos los nodos. |
+| `estaVacia`, `obtenerTamanio`   | O(1)       | O(1)      | O(1)          | Leen `tamanio`. |
+
+(Sin contar el costo de la función de condición, que se asume O(1).)
+
+### ¿Por qué eliminar la cola requiere recorrer la lista?
+
+Tenemos una referencia directa a la cola, así que parecería que eliminarla podría ser O(1). No lo es, porque eliminar la cola obliga a modificar **el penúltimo nodo**:
+
+1. Su `siguiente` debe pasar a `null`.
+2. `cola` debe pasar a apuntar a él.
+
+En una lista **simplemente** enlazada cada nodo solo conoce a su siguiente, no a su anterior. La cola no tiene forma de decir quién la apunta. La única manera de encontrar el penúltimo es empezar en `cabeza` y avanzar hasta el nodo cuyo `siguiente` sea la cola: eso son n − 1 pasos, O(n).
+
+Comparación:
+
+| Operación          | Qué se necesita modificar | ¿Lo tenemos a mano?          | Costo |
+|--------------------|---------------------------|------------------------------|:-----:|
+| Agregar al final   | la cola                   | sí, `this.cola`              | O(1)  |
+| Eliminar la cabeza | `cabeza`                  | sí, `this.cabeza`            | O(1)  |
+| Eliminar la cola   | el **penúltimo** nodo     | no, hay que buscarlo         | O(n)  |
+
+La solución habitual es una **lista doblemente enlazada**, en la que cada nodo guarda también `anterior`; ahí `cola.anterior` es el penúltimo y eliminar la cola sería O(1), a cambio de una referencia extra por nodo.
+
+### La última vacunación
+
+`buscar` devuelve la **primera** coincidencia. Como el historial está en orden cronológico, la primera vacunación es la más antigua. Para la **última** hay que recorrer toda la lista quedándose con la más reciente:
+
+```js
+let ultima = null;
+lista.recorrer((a) => { if (a.motivo === 'Vacunación') ultima = a; });
+```
+
+Es O(n) siempre, porque no se puede saber que una vacunación es la última sin revisar lo que viene después.
+
+### Pruebas (`pruebas/operaciones.js`)
+
+Los seis casos borde pedidos:
+
+1. Eliminar en una lista vacía → devuelve `null`; `cabeza`, `cola` = `null`; `tamanio` = 0.
+2. Eliminar el único nodo → la lista queda vacía (`cabeza` y `cola` en `null`).
+3. Eliminar la cabeza → la nueva cabeza es el antiguo segundo nodo.
+4. Eliminar la cola → la nueva cola es el antiguo penúltimo y su `siguiente` es `null`.
+5. Eliminar algo que no existe → devuelve `null`, mismas `cabeza` y `cola`, mismo contenido.
+6. Insertar después de la cola → la cola se actualiza y un `agregarAlFinal` posterior sigue funcionando.
+
+Además: eliminar un nodo intermedio, insertar en medio, insertar cuando no hay coincidencia, `buscar` y un escenario con los errores reales de la digitalización (duplicado, atención olvidada, última vacunación).
+
+Después de cada prueba se recorre la lista desde `cabeza` siguiendo los enlaces y se verifica que:
+
+- La cantidad de nodos alcanzables es igual a `tamanio` (si no, quedó algún nodo inalcanzable o el contador está mal).
+- El último nodo alcanzable es `cola` y `cola.siguiente === null`.
+- `aArreglo()` devuelve exactamente los datos esperados, en orden.
+
+```bash
+node pruebas/operaciones.js
+```
