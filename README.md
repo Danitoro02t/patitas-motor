@@ -62,6 +62,14 @@ Fragmento de la salida:
   Espera promedio generales: 58.75 min (235 min / 4 mascotas)
 ```
 
+### Catálogo de servicios
+
+```bash
+node src/catalogo.js
+```
+
+Muestra el catálogo completo con su jerarquía y precios, la cantidad de servicios (9) y de niveles (3). Las funciones `contarServicios`, `listarCatalogo` y `profundidad` son recursivas y funcionan con cualquier profundidad.
+
 ### Reporte de historiales (v0.1)
 
 ```bash
@@ -82,6 +90,8 @@ node pruebas/recepcion.js          # Recepción con prioridad y simulación del 
 node pruebas/pila.js               # Pila LIFO
 node pruebas/editor.js             # Deshacer/rehacer: secuencia de 8 pasos con su traza
 node pruebas/integracion.js        # Mañana completa: historiales, corrección y sala vacía
+node pruebas/catalogo.js           # Funciones recursivas del catálogo (y Oftalmología)
+node pruebas/traza-catalogo.js     # Traza de la pila de llamadas de contarServicios("Cirugías")
 node pruebas/rendimiento-cola.js   # Cola vs. arreglo con push/shift (100.000 turnos, tarda ~25 s)
 ```
 
@@ -98,6 +108,7 @@ Cada prueba imprime ✔/✘ por verificación y un resumen final.
 | `Recepcion`       | `src/Recepcion.js`       | FIFO con prioridad | Dos `Cola`: urgencias primero, orden de llegada dentro de cada tipo. |
 | `Pila`            | `src/Pila.js`            | LIFO      | Acciones para deshacer y rehacer. |
 | `Editor`          | `src/Editor.js`          | LIFO (dos pilas) | Envuelve al `RegistroClinico`; toda modificación pasa por aquí y se puede deshacer. |
+| Catálogo          | `src/catalogo.js`        | Recursivo (categorías dentro de categorías) | Catálogo de servicios; se recorre con `contarServicios`, `listarCatalogo` y `profundidad`. |
 
 ### Complejidad de las operaciones principales
 
@@ -115,6 +126,8 @@ Cada prueba imprime ✔/✘ por verificación y un resumen final.
 | `Editor`          | `agregar` | O(1) |
 |                   | `eliminar` | O(n) |
 |                   | `deshacer`, `rehacer` | O(1) en las pilas + el costo de modificar la lista (hasta O(n)) |
+| Catálogo          | `contarServicios`, `profundidad` | O(c), c = categorías; pila de llamadas O(p), p = profundidad |
+|                   | `listarCatalogo` | O(c + s), s = servicios |
 
 La tabla completa, con la justificación de cada complejidad, está en la sesión 8 de la bitácora.
 
@@ -130,6 +143,7 @@ patitas-motor/
 │   ├── Recepcion.js         # Dos colas con prioridad + validación de sala vacía
 │   ├── Pila.js              # Pila LIFO
 │   ├── Editor.js            # Deshacer/rehacer sobre el registro
+│   ├── catalogo.js          # Catálogo de servicios y funciones recursivas
 │   ├── datos.js             # Atenciones digitalizadas (historiales previos)
 │   ├── reporte.js           # Reporte de historiales (v0.1)
 │   └── simulacion.js        # Simulación integrada de la mañana del sábado (v0.2)
@@ -143,6 +157,8 @@ patitas-motor/
 │   ├── pila.js
 │   ├── editor.js
 │   ├── integracion.js
+│   ├── catalogo.js
+│   ├── traza-catalogo.js
 │   └── rendimiento-cola.js
 ├── bitacora.md              # Diagramas, trazas, cálculos manuales, complejidades y comparaciones
 └── README.md
@@ -160,3 +176,4 @@ patitas-motor/
 6. Recepción con prioridad: traza manual de la mañana del sábado, simulación por eventos y comparación.
 7. Deshacer y rehacer: pila con nodos, acciones reversibles con dos pilas y traza de la secuencia de 8 pasos.
 8. **v0.2**: simulación integrada, corrección con deshacer, validación de sala vacía y tabla de estructuras del motor.
+9. Catálogo de servicios: diseño recursivo (caso base, reducción, combinación) y traza de la pila de llamadas.
