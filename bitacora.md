@@ -701,3 +701,151 @@ La diferencia está en **cómo se sabe quién es el primero**:
 - En la **cola de nodos** no hay posiciones. El primero es *a quien apunta `frente`*. Cuando sale, solo se mueve la flecha `frente` al siguiente; nadie más se entera. Es como si la recepcionista simplemente pasara el dedo al siguiente nombre de la lista.
 
 Con pocos pacientes no se nota. Pero el costo de cada `shift` crece con el tamaño de la fila, mientras que el de `desencolar` es siempre el mismo. Por eso, para una estructura FIFO que puede crecer, la cola con referencias a `frente` y `final` es la opción correcta. Era exactamente lo que señalaba el líder técnico: *"cada shift() mueve todos los elementos. Tú ya tienes nodos"*.
+
+---
+
+## Sesión 6: recepción con prioridad
+
+### Contexto y política
+
+La directora definió la política de atención:
+
+1. Las **urgencias** se atienden antes que cualquier **consulta general**.
+2. Entre urgencias se respeta el orden de llegada; entre generales, también.
+3. Hay **un solo consultorio** y cada atención dura **20 minutos**.
+4. Una atención que ya empezó no se interrumpe. Si llega una urgencia mientras se atiende una general, espera a que el consultorio se libere y entonces pasa primera.
+
+Diseño: `Recepcion` tiene **dos instancias de `Cola`**, `urgencias` y `generales`. `llamarSiguiente()` desencola de `urgencias` y solo mira `generales` si la de urgencias está vacía. Las dos operaciones siguen siendo O(1).
+
+```
+urgencias:  frente → [Luna] → [Kira] ← final        ┐
+                                                    ├─► llamarSiguiente(): primero urgencias
+generales:  frente → [Max] → [Simón] → [Nala] ← final ┘
+```
+
+### Cálculo manual (antes de programar)
+
+**Horas en minutos.** Para poder restar horas, se expresan en minutos desde la medianoche: `8:05 → 8 × 60 + 5 = 485`.
+
+| Mascota | Tipo     | Llegada | En minutos |
+|---------|----------|:-------:|:----------:|
+| Toby    | General  | 8:00    | 480        |
+| Max     | General  | 8:05    | 485        |
+| Luna    | Urgencia | 8:10    | 490        |
+| Simón   | General  | 8:20    | 500        |
+| Kira    | Urgencia | 8:25    | 505        |
+| Nala    | General  | 8:40    | 520        |
+| Rocky   | Urgencia | 9:00    | 540        |
+
+**Regla de empate:** si alguien llega en el mismo minuto en que se libera el consultorio, se considera que ya llegó: primero se registra su llegada y después se llama al siguiente. Pasa dos veces esta mañana: Simón a las 8:20 y Rocky a las 9:00.
+
+**Traza.** En cada momento en que el consultorio queda libre: quién ya llegó y está esperando, y a quién se llama.
+
+| Reloj | Evento | Urgencias esperando | Generales esperando | Se llama a | Atención |
+|:-----:|--------|---------------------|---------------------|:----------:|:--------:|
+| 8:00 | Llega Toby; consultorio libre | — | Toby | **Toby** (única en espera) | 8:00–8:20 |
+| 8:05 | Llega Max (consultorio ocupado) | — | Max | — | — |
+| 8:10 | Llega Luna (consultorio ocupado) | Luna | Max | — | — |
+| 8:20 | Llega Simón **y** se libera el consultorio | Luna | Max, Simón | **Luna** (urgencia) | 8:20–8:40 |
+| 8:25 | Llega Kira (consultorio ocupado) | Kira | Max, Simón | — | — |
+| 8:40 | Llega Nala **y** se libera el consultorio | Kira | Max, Simón, Nala | **Kira** (urgencia) | 8:40–9:00 |
+| 9:00 | Llega Rocky **y** se libera el consultorio | Rocky | Max, Simón, Nala | **Rocky** (urgencia) | 9:00–9:20 |
+| 9:20 | Se libera el consultorio | — | Max, Simón, Nala | **Max** (primera general en llegar) | 9:20–9:40 |
+| 9:40 | Se libera el consultorio | — | Simón, Nala | **Simón** | 9:40–10:00 |
+| 10:00 | Se libera el consultorio | — | Nala | **Nala** | 10:00–10:20 |
+
+Detalles a tener en cuenta:
+
+- A las 8:00 **Toby se atiende aunque es general**: es el único que ha llegado. La prioridad solo decide entre quienes **ya están esperando**.
+- A las 8:20, Max lleva 15 minutos esperando, pero Luna es urgencia y pasa antes.
+- A las 9:00, Rocky llega exactamente cuando se libera el consultorio. Por la regla de empate ya está en la cola de urgencias y entra sin esperar.
+
+**Resultado manual:**
+
+| # | Mascota | Tipo     | Llegada | Atención | Espera (min) |
+|:-:|---------|----------|:-------:|:--------:|:------------:|
+| 1 | Toby    | General  | 8:00    | 8:00     | 0            |
+| 2 | Luna    | Urgencia | 8:10    | 8:20     | 10           |
+| 3 | Kira    | Urgencia | 8:25    | 8:40     | 15           |
+| 4 | Rocky   | Urgencia | 9:00    | 9:00     | 0            |
+| 5 | Max     | General  | 8:05    | 9:20     | 75           |
+| 6 | Simón   | General  | 8:20    | 9:40     | 80           |
+| 7 | Nala    | General  | 8:40    | 10:00    | 80           |
+
+Espera = hora de atención − hora de llegada (en minutos).
+
+- **Promedio urgencias:** (10 + 15 + 0) / 3 = 25 / 3 ≈ **8,33 min**
+- **Promedio generales:** (0 + 75 + 80 + 80) / 4 = 235 / 4 = **58,75 min**
+- El consultorio termina a las **10:20**.
+
+### Simulación por eventos (`src/simulacion.js`)
+
+La simulación no avanza minuto a minuto. Solo importan dos tipos de evento: **llega una mascota** y **el consultorio queda libre**. El reloj salta de un evento al siguiente.
+
+Las llegadas pendientes también se guardan en una `Cola` ordenada por hora (son FIFO en el tiempo). En cada paso:
+
+1. **Registrar llegadas**: se desencolan de `pendientes` todas las que tienen `llegada <= reloj` y se pasan a `recepcion.registrarLlegada`.
+2. **Atender**: si el consultorio está libre y hay alguien esperando, `recepcion.llamarSiguiente()`; se guardan su inicio, su fin (inicio + 20) y su espera (inicio − llegada).
+3. **Avanzar el reloj**: si hay gente esperando, al momento en que se libera el consultorio; si no, a la próxima llegada.
+
+El ciclo termina cuando no quedan llegadas pendientes ni nadie esperando. Los promedios se calculan con **acumuladores** por tipo (`suma` y `cantidad`) y al final `suma / cantidad`.
+
+```bash
+node src/simulacion.js
+```
+
+### Comparación: programa vs. cálculo manual
+
+Salida del programa:
+
+```
+  #  Mascota  Tipo      Motivo                     Llegada  Atención  Espera
+------------------------------------------------------------------------------
+  1  Toby     General   Control de vacunas            8:00      8:00    0 min
+  2  Luna     Urgencia  Intoxicación                  8:10      8:20   10 min
+  3  Kira     Urgencia  Herida en pata                8:25      8:40   15 min
+  4  Rocky    Urgencia  Dificultad para respirar      9:00      9:00    0 min
+  5  Max      General   Revisión de piel              8:05      9:20   75 min
+  6  Simón    General   Corte de uñas                 8:20      9:40   80 min
+  7  Nala     General   Desparasitación               8:40     10:00   80 min
+------------------------------------------------------------------------------
+  Espera promedio urgencias: 8.33 min (25 min / 3 mascotas)
+  Espera promedio generales: 58.75 min (235 min / 4 mascotas)
+  El consultorio termina a las 10:20
+```
+
+**Coincide** con el cálculo manual en el orden, las horas de atención, las esperas y los dos promedios. `pruebas/recepcion.js` lo verifica automáticamente, comparando cada fila con la traza manual.
+
+### Caso límite analizado: el orden entre "registrar" y "llamar"
+
+En la traza manual, el resultado dependía de la regla de empate (Simón a las 8:20 y Rocky a las 9:00). Para comprobar que el programa la respeta por la razón correcta, ejecuté una versión con los pasos 1 y 2 **invertidos**: primero llamar al siguiente y después registrar las llegadas.
+
+- **Síntoma:** el orden cambia a Toby → Luna → **Max** → Kira → Rocky → Simón → Nala. Max (general) se atiende a las 8:40 aunque Kira (urgencia) había llegado a las 8:25. La espera promedio de urgencias sube a **21,67 min** (Kira 35, Rocky 20).
+- **Hipótesis:** si se llama antes de registrar, en el instante en que se libera el consultorio las colas todavía no tienen a quienes llegaron desde el último evento. A las 8:40 la cola de urgencias estaba vacía porque Kira no se había registrado; entonces se tomó la siguiente general. Es la versión en código de "la recepcionista llama al siguiente sin mirar quién acaba de entrar".
+- **Corrección:** el orden correcto es **registrar todas las llegadas con `llegada <= reloj` y recién después llamar**. Así quedó `src/simulacion.js`. El `<=` (y no `<`) es lo que hace que una llegada en el mismo minuto, como Rocky a las 9:00, cuente como presente. Una prueba dedicada en `pruebas/recepcion.js` lo cubre ("una urgencia llega justo cuando se libera el consultorio").
+
+### Pruebas (`pruebas/recepcion.js`)
+
+- `Recepcion`: vacía devuelve `null`; las urgencias salen antes que las generales; FIFO dentro de cada tipo; una urgencia que llega tarde pasa adelante de las generales que esperan; un tipo desconocido lanza un error.
+- Simulación del sábado: cada fila coincide con la traza manual y los promedios son 25/3 y 58,75.
+- Criterios de la política, verificados sobre el resultado:
+  - Ninguna mascota se atiende antes de su llegada.
+  - Ninguna general se atiende mientras haya una urgencia que ya llegó y no ha sido atendida.
+  - Dentro de cada tipo se respeta el orden de llegada.
+  - Nunca hay dos atenciones a la vez.
+- Casos límite: empate llegada/consultorio libre, consultorio inactivo (el reloj salta a la próxima llegada) y una mañana sin llegadas.
+
+Resultado: 31 verificaciones aprobadas, 0 fallidas.
+
+### Observación sobre la política
+
+La prioridad estricta funciona como se pidió: ninguna urgencia esperó más de 15 minutos. El costo lo pagan las generales: Max esperó 75 minutos aunque fue el segundo en llegar. Si llegaran urgencias de forma continua, una consulta general podría no atenderse nunca (**inanición**). Si eso llegara a pasar, una mejora posible sería subir de prioridad a una general cuando su espera supere cierto límite.
+
+### Complejidad
+
+| Operación                         | Complejidad | Por qué |
+|-----------------------------------|:-----------:|---------|
+| `registrarLlegada(turno)`         | O(1)        | Un `encolar` en la cola de su tipo. |
+| `llamarSiguiente()`               | O(1)        | A lo sumo dos `estaVacia` y un `desencolar`. |
+| `verSiguiente()`, `hayEsperando()`, `cantidadEsperando()` | O(1) | Leen el frente o los contadores de las colas. |
+| `simular(llegadas)`               | O(n log n)  | Ordenar las llegadas es O(n log n); después cada mascota se encola, se registra y se atiende una sola vez (O(1) cada operación) y el reloj salta solo entre eventos. Si las llegadas ya vienen ordenadas, el trabajo de la simulación es O(n). |

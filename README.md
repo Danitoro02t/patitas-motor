@@ -16,6 +16,9 @@ cd patitas-motor
 
 # Reporte de historiales de todas las mascotas
 node src/reporte.js
+
+# Simulación de la recepción del sábado (urgencias primero)
+node src/simulacion.js
 ```
 
 Salida (resumen):
@@ -34,6 +37,7 @@ node pruebas/lista.js         # Inserción al inicio y al final (6 casos)
 node pruebas/operaciones.js   # buscar, insertarDespuesDe, eliminar y casos borde
 node pruebas/registro.js      # RegistroClinico: carga, orden, totales, última vacunación
 node pruebas/cola.js          # Cola FIFO de la sala de espera (5 turnos)
+node pruebas/recepcion.js     # Recepción con prioridad y simulación del sábado
 node pruebas/rendimiento-cola.js   # Cola vs. arreglo con push/shift (100.000 turnos, tarda ~25 s)
 ```
 
@@ -47,6 +51,7 @@ Cada prueba imprime ✔/✘ por verificación y un resumen final.
 | `ListaEnlazada`   | `src/ListaEnlazada.js`  | Lista simplemente enlazada con `cabeza`, `cola` y `tamanio`. |
 | `RegistroClinico` | `src/RegistroClinico.js`| Un `Map` de nombre de mascota → `ListaEnlazada` con su historial (composición). |
 | `Cola`            | `src/Cola.js`           | Cola FIFO de la sala de espera, con `frente` y `final`; reutiliza `Nodo`. |
+| `Recepcion`       | `src/Recepcion.js`      | Dos `Cola` (urgencias y generales): urgencias primero, FIFO dentro de cada tipo. |
 
 ### ListaEnlazada
 
@@ -82,6 +87,16 @@ Cada prueba imprime ✔/✘ por verificación y un resumen final.
 | `estaVacia()`   | O(1)        |
 | `tamanio()`     | O(1)        |
 
+### Recepcion
+
+| Método                    | Complejidad |
+|---------------------------|:-----------:|
+| `registrarLlegada(turno)` | O(1)        |
+| `llamarSiguiente()`       | O(1)        |
+| `verSiguiente()`          | O(1)        |
+| `hayEsperando()`          | O(1)        |
+| `cantidadEsperando()`     | O(1)        |
+
 ## Estructura del proyecto
 
 ```
@@ -91,14 +106,17 @@ patitas-motor/
 │   ├── ListaEnlazada.js     # Lista enlazada con cabeza y cola
 │   ├── RegistroClinico.js   # Historiales por mascota (Map + ListaEnlazada)
 │   ├── Cola.js              # Cola FIFO de la sala de espera
+│   ├── Recepcion.js         # Dos colas con prioridad
 │   ├── datos.js             # Atenciones digitalizadas
-│   └── reporte.js           # Reporte de historiales
+│   ├── reporte.js           # Reporte de historiales
+│   └── simulacion.js        # Simulación por eventos de la mañana del sábado
 ├── pruebas/
 │   ├── nodos.js
 │   ├── lista.js
 │   ├── operaciones.js
 │   ├── registro.js
 │   ├── cola.js
+│   ├── recepcion.js
 │   └── rendimiento-cola.js
 ├── bitacora.md              # Diagramas, casos borde, complejidades y comparaciones
 └── README.md
@@ -113,3 +131,4 @@ patitas-motor/
 3. Búsqueda, inserción intermedia y eliminación: dibujos de los casos de eliminación y por qué eliminar la cola es O(n).
 4. Registro clínico, reporte y tabla comparativa entre lista enlazada y arreglo.
 5. Sala de espera: cola FIFO con nodos y medición contra `push`/`shift` con 100.000 turnos.
+6. Recepción con prioridad: traza manual de la mañana del sábado, simulación por eventos y comparación.
